@@ -140,6 +140,9 @@ function renderCommits() {
     const what = el('span', 'what', commit.subject);
     // The last commit of a deleted file is the one that deleted it.
     if (deleted && i === commits.length - 1) what.prepend(el('span', 'badge gone', 'deleted'));
+    // Tags (releases) made while this was the current version: three at most, then "+N".
+    const tags = commit.tags.slice(0, 3).concat(commit.tags.length > 3 ? [`+${commit.tags.length - 3}`] : []);
+    what.prepend(...tags.map((tag) => el('span', 'badge tag', tag)));
     what.append(el('small', '', commit.author));
     const delta = el('span', 'delta');
     delta.append(el('span', 'add', `+${commit.added} `), el('span', 'del', `−${commit.removed}`));
@@ -246,7 +249,7 @@ function updateEstimate() {
 
 function openExporter() {
   const { commits } = state.timeline;
-  const options = () => commits.map((c, i) => new Option(`#${i + 1} · ${c.subject.slice(0, 50)}`, i));
+  const options = () => commits.map((c, i) => new Option(`#${i + 1} · ${c.subject.slice(0, 50)}${c.tags.length ? ` [${c.tags.at(-1)}]` : ''}`, i));
   $('from').replaceChildren(...options());
   $('to').replaceChildren(...options());
   $('to').value = commits.length - 1;

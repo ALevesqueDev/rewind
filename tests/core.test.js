@@ -148,6 +148,35 @@ test('origins: birth dates follow renames, deleted files are listed, --first ope
   }
 });
 
+test('milestones: each tag lands on the version of the file that was current when it was made', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rewind-tags-'));
+  const sh = (...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=Ada', '-c', 'user.email=ada@example.com', ...args], { stdio: 'pipe' });
+  const write = (name, text) => writeFileSync(join(dir, name), text);
+  try {
+    sh('init', '-q');
+    write('other.js', 'x;\n');
+    sh('add', '.');
+    sh('commit', '-qm', 'before the file');
+    sh('tag', 'v0.0.1'); // before app.js existed: on no version of it
+    write('app.js', 'let a = 1;\n');
+    sh('add', '.');
+    sh('commit', '-qm', 'create');
+    assert.deepEqual((await fileHistory(dir, 'app.js')).commits.map((c) => c.tags), [[]]); // tags exist, none applies yet
+    write('app.js', 'let a = 2;\n');
+    sh('commit', '-qam', 'change');
+    sh('tag', 'v0.1.0'); // lightweight, on a commit that changed app.js
+    write('other.js', 'y;\n');
+    sh('commit', '-qam', 'elsewhere');
+    sh('tag', '-a', 'v1.0.0', '-m', 'release'); // annotated, on a commit that did not touch app.js
+    write('app.js', 'let a = 3;\n');
+    sh('commit', '-qam', 'after');
+    const history = await fileHistory(dir, 'app.js');
+    assert.deepEqual(history.commits.map((c) => [c.subject, c.tags]), [['create', []], ['change', ['v0.1.0', 'v1.0.0']], ['after', []]]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('git: a folder outside any repository gives a clear error', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'rewind-none-'));
   try {

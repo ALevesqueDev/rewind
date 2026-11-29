@@ -141,8 +141,10 @@ test('origins: birth dates follow renames, deleted files are listed, --first ope
     assert.deepEqual(history.commits.map((c) => c.subject), ['notes', 'move app, drop notes']);
     assert.deepEqual(buildTimeline(history).final, []);
     // Born in the same first commit as README.md, src/app.js wins: its history is longer.
-    const cli = execFileSync(process.execPath, [fileURLToPath(new URL('../bin/rewind.js', import.meta.url)), '--first', '--json', '--repo', dir], { encoding: 'utf8', stdio: 'pipe' });
-    assert.equal(JSON.parse(cli).path, 'src/app.js');
+    const rewind = (...args) => JSON.parse(execFileSync(process.execPath, [fileURLToPath(new URL('../bin/rewind.js', import.meta.url)), ...args, '--json', '--repo', dir], { encoding: 'utf8', stdio: 'pipe', cwd: tmpdir() }));
+    assert.equal(rewind('--first').path, 'src/app.js');
+    // Run from outside the repository, a file given with --repo is read from the repository root.
+    assert.deepEqual(rewind('src/app.js').commits.map((c) => c.subject), ['first']); // the rename itself changes no line
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

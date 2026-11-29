@@ -5,7 +5,7 @@
  */
 import { spawn } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
-import { relative, resolve } from 'node:path';
+import { isAbsolute, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileHistory, listFiles, repoRoot } from '../src/git.js';
 import { createApp } from '../src/server.js';
@@ -50,6 +50,16 @@ if (args.version) {
   process.exit(0);
 }
 
+/**
+ * A file given on the command line, as git names it: relative to the root, with "/". It is read from
+ * where you are; when that lands outside the repository (`--repo` elsewhere), from the repository root.
+ */
+function repoPath(root, given) {
+  let path = relative(root, resolve(given));
+  if (path.startsWith('..') || isAbsolute(path)) path = relative(root, resolve(root, given));
+  return path.split('\\').join('/');
+}
+
 /** The file created first; among files born in the same commit, the one with the longest history. */
 function firstFile(files) {
   return files.filter((f) => f.born).sort((a, b) => Date.parse(a.born) - Date.parse(b.born) || b.commits - a.commits)[0];
@@ -76,7 +86,7 @@ try {
   } else {
     root = await repoRoot(resolve(args.repo ?? '.'));
     // A file given on the command line is relative to where you are; git wants it relative to the root.
-    if (positionals[0]) file = relative(root, resolve(positionals[0])).split('\\').join('/');
+    if (positionals[0]) file = repoPath(root, positionals[0]);
     if (args.first) {
       if (file) throw new Error('Pass a file or --first, not both.');
       const oldest = firstFile(await listFiles(root));

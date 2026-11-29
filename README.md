@@ -39,6 +39,7 @@ You need [Node.js](https://nodejs.org/) **20.12 or newer** and [git](https://git
 cd my-project
 npx github:ALevesqueDev/rewind              # pick a file in the browser
 npx github:ALevesqueDev/rewind src/app.js   # or start on a file directly
+npx github:ALevesqueDev/rewind --first      # or on the very first file of the project
 ```
 
 Expected output:
@@ -78,8 +79,15 @@ Click **Export GIF**, choose the first and last commit, the speed and the size (
 | `--repo <folder>` | Replay another repository (default: the current folder) |
 | `--port <n>` | Player port (default 4747; the next free one is used if busy) |
 | `--no-open` | Don't open the browser |
+| `--first` | Start on the very first file of the repository, even if it was deleted since |
 | `--json` | Print the file's replay data (commits and changes) as JSON |
 | `--demo` | Replay a made-up repository |
+
+### Rewind to where it all began
+
+Every project starts with a first commit. `rewind --first` opens the file it created, and lets you watch the project grow from its very first line. When several files were born together, the one with the longest history plays.
+
+In the file picker, **Oldest first** lists the files in the order they were created, with a `first commit` badge on the ones that started it all. Old projects rename and delete a lot: **Include deleted files** brings back the files that are gone, and their replay ends on the commit that deleted them.
 
 ## How it works
 
@@ -108,9 +116,9 @@ npm test
 Expected `npm test` output (end of the report):
 
 ```
-ℹ tests 17
+ℹ tests 19
 ℹ suites 0
-ℹ pass 17
+ℹ pass 19
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
@@ -145,7 +153,7 @@ rewind/
 | Problem | Cause and fix |
 | --- | --- |
 | "is not inside a git repository" | Run rewind inside a repository, or pass `--repo /path/to/repo` |
-| A file is missing from the picker | Only files tracked by git are listed. Commit it first |
+| A file is missing from the picker | Only committed files are listed: commit it first. A deleted file appears with **Include deleted files** |
 | "This is a binary file" | rewind replays text files only (images, archives and fonts are skipped) |
 | `SyntaxError` or `parseArgs` errors at start | Node.js is older than 20.12. Install a current version |
 | The browser does not open | Open the address printed in the terminal |
@@ -156,6 +164,7 @@ rewind/
 - Syntax highlighting is approximate and works line by line (a multi-line string may be colored as code).
 - Files over 1 MB and histories over 1,000 commits are shortened: older commits become the starting state.
 - Merge commits are followed the way `git log --follow` follows them.
+- git recognises a rename only when the moved file is at least 50% the same. A file moved *and* rewritten in one commit starts a new history (tip: move in one commit, change in the next).
 
 ## More tools
 

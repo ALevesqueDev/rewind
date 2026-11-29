@@ -14,6 +14,8 @@ const EXPORT_FPS = 12;
 const state = {
   repo: '',
   files: [],
+  sort: 'commits', // or 'oldest'
+  showDeleted: false,
   path: null,
   timeline: null,
   tokenize: null,
@@ -50,14 +52,33 @@ async function getJson(url) {
 
 // ---- Files -------------------------------------------------------------------------------------
 
+const HINTS = {
+  commits: 'Most rewritten files first: the more commits, the better the film.',
+  oldest: 'In the order they were created: where the project began comes first.',
+};
+const monthYear = (iso) => new Date(iso).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+
+/** "12 commits · since Mar 2024", or for a deleted file "3 commits · Jan 2024 → Mar 2024, deleted". */
+function describe(file) {
+  const commits = `${file.commits} commit${file.commits === 1 ? '' : 's'}`;
+  if (!file.born) return commits;
+  if (file.deleted) return `${commits} · ${monthYear(file.born)} → ${monthYear(file.died)}, deleted`;
+  return `${commits} · since ${monthYear(file.born)}`;
+}
+
 function renderFiles() {
   const query = $('filter').value.trim().toLowerCase();
   const list = $('files');
-  const matches = state.files.filter((f) => f.path.toLowerCase().includes(query)).slice(0, 300);
-  list.replaceChildren(...matches.map((file) => {
+  // The text filter, the sort and "Include deleted files" combine freely.
+  let matches = state.files.filter((f) => (state.showDeleted || !f.deleted) && f.path.toLowerCase().includes(query));
+  if (state.sort === 'oldest') matches = matches.toSorted((a, b) => (Date.parse(a.born) || Infinity) - (Date.parse(b.born) || Infinity));
+  $('sortHint').textContent = HINTS[state.sort];
+  list.replaceChildren(...matches.slice(0, 300).map((file) => {
     const button = el('button');
     button.type = 'button';
-    button.append(el('span', 'name', file.path), el('span', 'count', `${file.commits} commit${file.commits === 1 ? '' : 's'}`));
+    const name = el('span', 'name', file.path);
+    if (file.first) name.append(el('span', 'badge', 'first commit'));
+    button.append(name, el('span', 'count', describe(file)));
     button.addEventListener('click', () => {
       $('picker').close();
       openFile(file.path);
@@ -110,12 +131,15 @@ async function openFile(path) {
 
 function renderCommits() {
   const { commits } = state.timeline;
+  const deleted = state.files.find((f) => f.path === state.path)?.deleted;
   $('commitCount').textContent = `· ${commits.length}`;
   $('commitList').replaceChildren(...commits.map((commit, i) => {
     const button = el('button');
     button.type = 'button';
     button.dataset.index = i;
     const what = el('span', 'what', commit.subject);
+    // The last commit of a deleted file is the one that deleted it.
+    if (deleted && i === commits.length - 1) what.prepend(el('span', 'badge gone', 'deleted'));
     what.append(el('small', '', commit.author));
     const delta = el('span', 'delta');
     delta.append(el('span', 'add', `+${commit.added} `), el('span', 'del', `−${commit.removed}`));
@@ -299,6 +323,17 @@ async function runExport() {
 
 $('pick').addEventListener('click', openPicker);
 $('filter').addEventListener('input', renderFiles);
+$('showDeleted').addEventListener('change', () => {
+  state.showDeleted = $('showDeleted').checked;
+  renderFiles();
+});
+for (const button of document.querySelectorAll('[data-sort]')) {
+  button.addEventListener('click', () => {
+    state.sort = button.dataset.sort;
+    for (const other of document.querySelectorAll('[data-sort]')) other.setAttribute('aria-pressed', String(other === button));
+    renderFiles();
+  });
+}
 $('export').addEventListener('click', openExporter);
 $('start').addEventListener('click', () => runExport().catch((error) => {
   $('estimate').textContent = error.message;
@@ -348,6 +383,7 @@ try {
   const data = await getJson('/api/files');
   state.repo = data.repo;
   state.files = data.files;
+  $('deletedToggle').hidden = !data.files.some((f) => f.deleted);
   $('repo').textContent = `${data.repo} /`;
   const fromHash = decodeURIComponent(location.hash.slice(1));
   const initial = [fromHash, data.initial].find((path) => path && data.files.some((f) => f.path === path));

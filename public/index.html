@@ -43,7 +43,14 @@
   <dialog id="picker" class="picker" aria-labelledby="pickerTitle">
     <header><h2 id="pickerTitle">Pick a file to rewind</h2><button type="button" class="close" data-close aria-label="Close">×</button></header>
     <input id="filter" type="search" placeholder="Filter files…" autocomplete="off" spellcheck="false">
-    <p class="muted small">Most rewritten files first: the more commits, the better the film.</p>
+    <div class="pickbar">
+      <div class="sorts" role="group" aria-label="Sort files">
+        <button type="button" data-sort="commits" aria-pressed="true">Most rewritten</button>
+        <button type="button" data-sort="oldest" aria-pressed="false">Oldest first</button>
+      </div>
+      <label id="deletedToggle" class="small muted"><input id="showDeleted" type="checkbox"> Include deleted files</label>
+    </div>
+    <p id="sortHint" class="muted small">Most rewritten files first: the more commits, the better the film.</p>
     <ol id="files" class="files"></ol>
   </dialog>
 

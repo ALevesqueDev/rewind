@@ -76,7 +76,7 @@ Click **Export GIF**, choose the first and last commit, the speed and the size (
 
 | Option | What it does |
 | --- | --- |
-| `--repo <folder>` | Replay another repository (default: the current folder) |
+| `--repo <folder>` | Replay another repository (default: the current folder). Run from elsewhere, give the file from that repository's root: `rewind src/app.js --repo ../shop` |
 | `--port <n>` | Player port (default 4747; the next free one is used if busy) |
 | `--no-open` | Don't open the browser |
 | `--first` | Start on the very first file of the repository, even if it was deleted since |

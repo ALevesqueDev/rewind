@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { diffHunks } from '../src/diff.js';
 import { fileHistory, listFiles, toLines, repoRoot } from '../src/git.js';
 import { buildTimeline, frameAt, applyAll } from '../public/timeline.js';
@@ -105,6 +106,76 @@ test('git: replays a real repository, following a rename', () => {
   } catch (error) {
     rmSync(dir, { recursive: true, force: true });
     throw error;
+  }
+});
+
+test('origins: birth dates follow renames, deleted files are listed, --first opens the oldest file', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rewind-origins-'));
+  let day = 0;
+  const sh = (...args) => {
+    if (args[0] === 'commit') day++; // one day per commit, so the dates are known
+    const date = `2024-01-0${day}T12:00:00Z`;
+    return execFileSync('git', ['-C', dir, '-c', 'user.name=Ada', '-c', 'user.email=ada@example.com', ...args], { stdio: 'pipe', env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } });
+  };
+  try {
+    sh('init', '-q');
+    writeFileSync(join(dir, 'app.js'), 'let a = 1;\nlet b = 2;\nlet c = 3;\n');
+    writeFileSync(join(dir, 'README.md'), '# app\n');
+    sh('add', '.');
+    sh('commit', '-qm', 'first'); // day 1
+    writeFileSync(join(dir, 'notes.txt'), 'todo\n');
+    sh('add', '.');
+    sh('commit', '-qm', 'notes'); // day 2
+    mkdirSync(join(dir, 'src'));
+    sh('mv', 'app.js', 'src/app.js');
+    sh('rm', '-q', 'notes.txt');
+    sh('commit', '-qm', 'move app, drop notes'); // day 3
+    const files = new Map((await listFiles(dir)).map((f) => [f.path, f]));
+    assert.deepEqual([...files.keys()].sort(), ['README.md', 'notes.txt', 'src/app.js']); // never the old name "app.js"
+    const app = files.get('src/app.js');
+    assert.deepEqual([app.commits, app.first, app.deleted, app.born.slice(0, 10)], [2, true, false, '2024-01-01']);
+    const notes = files.get('notes.txt');
+    assert.deepEqual([notes.deleted, notes.first, notes.born.slice(0, 10), notes.died.slice(0, 10)], [true, false, '2024-01-02', '2024-01-03']);
+    // A deleted file replays like any other: created, then emptied by the commit that deleted it.
+    const history = await fileHistory(dir, 'notes.txt');
+    assert.deepEqual(history.commits.map((c) => c.subject), ['notes', 'move app, drop notes']);
+    assert.deepEqual(buildTimeline(history).final, []);
+    // Born in the same first commit as README.md, src/app.js wins: its history is longer.
+    const rewind = (...args) => JSON.parse(execFileSync(process.execPath, [fileURLToPath(new URL('../bin/rewind.js', import.meta.url)), ...args, '--json', '--repo', dir], { encoding: 'utf8', stdio: 'pipe', cwd: tmpdir() }));
+    assert.equal(rewind('--first').path, 'src/app.js');
+    // Run from outside the repository, a file given with --repo is read from the repository root.
+    assert.deepEqual(rewind('src/app.js').commits.map((c) => c.subject), ['first']); // the rename itself changes no line
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('milestones: each tag lands on the version of the file that was current when it was made', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rewind-tags-'));
+  const sh = (...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=Ada', '-c', 'user.email=ada@example.com', ...args], { stdio: 'pipe' });
+  const write = (name, text) => writeFileSync(join(dir, name), text);
+  try {
+    sh('init', '-q');
+    write('other.js', 'x;\n');
+    sh('add', '.');
+    sh('commit', '-qm', 'before the file');
+    sh('tag', 'v0.0.1'); // before app.js existed: on no version of it
+    write('app.js', 'let a = 1;\n');
+    sh('add', '.');
+    sh('commit', '-qm', 'create');
+    assert.deepEqual((await fileHistory(dir, 'app.js')).commits.map((c) => c.tags), [[]]); // tags exist, none applies yet
+    write('app.js', 'let a = 2;\n');
+    sh('commit', '-qam', 'change');
+    sh('tag', 'v0.1.0'); // lightweight, on a commit that changed app.js
+    write('other.js', 'y;\n');
+    sh('commit', '-qam', 'elsewhere');
+    sh('tag', '-a', 'v1.0.0', '-m', 'release'); // annotated, on a commit that did not touch app.js
+    write('app.js', 'let a = 3;\n');
+    sh('commit', '-qam', 'after');
+    const history = await fileHistory(dir, 'app.js');
+    assert.deepEqual(history.commits.map((c) => [c.subject, c.tags]), [['create', []], ['change', ['v0.1.0', 'v1.0.0']], ['after', []]]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

@@ -27,17 +27,35 @@ export async function repoRoot(dir) {
 }
 
 /**
- * Tracked files, the most rewritten first.
- * @returns {Promise<{ path: string, commits: number }[]>}
+ * Every file git has known, the most rewritten first: the tracked files and, marked `deleted`,
+ * the ones that are gone. `born` is the date of the commit that created the file (renames
+ * followed), `first` is true when that was the very first commit of the repository.
+ * @returns {Promise<{ path: string, commits: number, born?: string, first: boolean, deleted: boolean, died?: string }[]>}
  */
 export async function listFiles(repo) {
   const tracked = (await git(repo, ['ls-files', '-z'])).split('\0').filter(Boolean);
-  const counts = new Map(tracked.map((path) => [path, 0]));
-  // One pass over the whole log: every file name each commit touched.
-  for (const path of (await git(repo, ['log', '--format=', '--name-only', '-z'])).split(/[\0\n]/)) {
-    if (counts.has(path)) counts.set(path, counts.get(path) + 1);
+  const files = new Map(tracked.map((path) => [path, { path, commits: 0, first: false, deleted: false }]));
+  const alias = new Map(); // an old name → the name the file has today
+  // One pass over the whole log, newest commit first: each file's oldest commit is seen last.
+  const log = await git(repo, ['log', '-M', '--name-status', '-z', '--format=%x1e%aI%x1f%P']);
+  for (const chunk of log.split('\x1e')) {
+    const [header, ...items] = chunk.split('\0').map((s) => s.replace(/^\n/, '')).filter(Boolean);
+    if (!header) continue;
+    const [date, parents] = header.split('\x1f');
+    for (let i = 0; i < items.length; i++) {
+      const status = items[i][0];
+      // A rename is "R<score>, old name, new name": the old name now leads to the new one.
+      const from = status === 'R' || status === 'C' ? items[++i] : null;
+      const path = alias.get(items[++i]) ?? items[i];
+      if (status === 'R') alias.set(from, path);
+      // A path missing from `git ls-files` is a file that was deleted since.
+      const file = files.get(path) ?? files.set(path, { path, commits: 0, first: false, deleted: true, died: date }).get(path);
+      file.commits++;
+      file.born = date;
+      file.first = !parents;
+    }
   }
-  return [...counts].map(([path, commits]) => ({ path, commits })).sort((a, b) => b.commits - a.commits || a.path.localeCompare(b.path));
+  return [...files.values()].sort((a, b) => b.commits - a.commits || a.path.localeCompare(b.path));
 }
 
 /** The commits that changed `path`, oldest first, following renames. */
@@ -48,6 +66,33 @@ export async function commitsOf(repo, path) {
     const [hash, author, date, subject] = header.split('\x1f');
     return { hash, author, date, subject, path: name.trim() || path };
   }).reverse();
+}
+
+/**
+ * Tags as milestones of one file. Each tag goes on the version of the file that was current when
+ * the tagged commit was made: walking the history oldest first, a tag lands on the last file commit seen.
+ * @param {string[]} hashes - the file's commits
+ * @returns {Promise<Map<string, string[]>>} file commit → tag names
+ */
+export async function tagsOf(repo, hashes) {
+  const marks = new Map();
+  // An annotated tag is an object pointing to a commit: %(*objectname) "peels" it to that commit.
+  const refs = (await git(repo, ['for-each-ref', 'refs/tags', '--format=%(refname:short)%1f%(objectname)%1f%(*objectname)'])).split('\n').filter(Boolean);
+  if (!refs.length) return marks;
+  const tagged = new Map(); // commit → tag names
+  for (const line of refs) {
+    const [name, id, peeled] = line.split('\x1f');
+    const commit = peeled || id;
+    tagged.set(commit, [...(tagged.get(commit) ?? []), name]);
+  }
+  const mine = new Set(hashes);
+  let latest = null;
+  // --topo-order: a commit always comes after its parents, even when branches cross.
+  for (const hash of (await git(repo, ['rev-list', '--topo-order', '--reverse', 'HEAD'])).split('\n')) {
+    if (mine.has(hash)) latest = hash;
+    if (latest && tagged.has(hash)) marks.set(latest, [...(marks.get(latest) ?? []), ...tagged.get(hash)]);
+  }
+  return marks;
 }
 
 /**
@@ -116,5 +161,9 @@ export async function fileHistory(repo, path) {
     const removed = hunks.reduce((sum, h) => sum + h.removed.length, 0);
     commits.push({ ...commit, hunks, added, removed });
   });
+  // Tags of the replayed versions. A file deleted in the end takes no tag on its deletion.
+  const marks = await tagsOf(repo, commits.map((c) => c.hash));
+  if (blobs.at(-1) === null) marks.delete(commits.at(-1)?.hash);
+  for (const commit of commits) commit.tags = marks.get(commit.hash) ?? [];
   return { repo: basename(repo), path, start, commits, truncated };
 }

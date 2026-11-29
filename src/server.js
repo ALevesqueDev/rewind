@@ -23,6 +23,12 @@ const HEADERS = {
 export function createApp(repo, { initial = null, name = basename(repo) } = {}) {
   let hosts = new Set();
   const cache = new Map(); // path → history, so switching back to a file is instant
+  let known = new Set(); // every path git has known, from the last listing
+  const files = async () => {
+    const list = await listFiles(repo);
+    known = new Set(list.map((f) => f.path));
+    return list;
+  };
   const json = (res, code, body) => res.writeHead(code, { ...HEADERS, 'Content-Type': 'application/json' }).end(JSON.stringify(body));
 
   const server = createServer(async (req, res) => {
@@ -31,11 +37,13 @@ export function createApp(repo, { initial = null, name = basename(repo) } = {}) 
     if (req.method !== 'GET') return json(res, 405, { error: 'Method not allowed' });
     const url = new URL(req.url, 'http://localhost');
     try {
-      if (url.pathname === '/api/files') return json(res, 200, { repo: name, initial, files: await listFiles(repo) });
+      if (url.pathname === '/api/files') return json(res, 200, { repo: name, initial, files: await files() });
       if (url.pathname === '/api/history') {
         const path = url.searchParams.get('path') ?? '';
-        // Only tracked files can be replayed: the path is checked against git's own list.
-        if (!(await listFiles(repo)).some((f) => f.path === path)) return json(res, 404, { error: `${path} is not a tracked file` });
+        // Only files from git's own list (tracked or deleted) can be replayed: any other path is
+        // refused before it reaches git. The list is read again once, for a file committed since.
+        if (!known.has(path)) await files();
+        if (!known.has(path)) return json(res, 404, { error: `${path} is not a file of this repository` });
         if (!cache.has(path)) cache.set(path, await fileHistory(repo, path));
         return json(res, 200, cache.get(path));
       }

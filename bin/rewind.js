@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
  * rewind — watch any file in your git history write itself.
- * Usage: npx github:ALevesqueDev/rewind [file] [--repo <folder>] [--port 4747] [--no-open] [--json]
+ * Usage: npx github:ALevesqueDev/rewind [file | --first] [--repo <folder>] [--port 4747] [--no-open] [--json]
  */
 import { spawn } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
-import { relative, resolve } from 'node:path';
+import { isAbsolute, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { fileHistory, repoRoot } from '../src/git.js';
+import { fileHistory, listFiles, repoRoot } from '../src/git.js';
 import { createApp } from '../src/server.js';
 import { createDemoRepo, DEMO_FILE } from '../src/demo.js';
 
@@ -19,6 +19,7 @@ const { values: args, positionals } = parseArgs({
     port: { type: 'string', default: '4747' },
     'no-open': { type: 'boolean', default: false },
     json: { type: 'boolean', default: false },
+    first: { type: 'boolean', default: false },
     demo: { type: 'boolean', default: false },
     help: { type: 'boolean', short: 'h', default: false },
     version: { type: 'boolean', short: 'v', default: false },
@@ -33,6 +34,7 @@ Watch any file in your git history write itself, then export it as a GIF.
 Usage:
   rewind              Open the player and pick a file
   rewind src/app.js   Open the player on that file
+  rewind --first      Open the very first file of the repository (deleted files included)
 
 Options:
   --repo <folder>  Repository to read (default: the current folder)
@@ -46,6 +48,21 @@ Options:
 if (args.version) {
   console.log(version);
   process.exit(0);
+}
+
+/**
+ * A file given on the command line, as git names it: relative to the root, with "/". It is read from
+ * where you are; when that lands outside the repository (`--repo` elsewhere), from the repository root.
+ */
+function repoPath(root, given) {
+  let path = relative(root, resolve(given));
+  if (path.startsWith('..') || isAbsolute(path)) path = relative(root, resolve(root, given));
+  return path.split('\\').join('/');
+}
+
+/** The file created first; among files born in the same commit, the one with the longest history. */
+function firstFile(files) {
+  return files.filter((f) => f.born).sort((a, b) => Date.parse(a.born) - Date.parse(b.born) || b.commits - a.commits)[0];
 }
 
 function openBrowser(url) {
@@ -69,7 +86,15 @@ try {
   } else {
     root = await repoRoot(resolve(args.repo ?? '.'));
     // A file given on the command line is relative to where you are; git wants it relative to the root.
-    if (positionals[0]) file = relative(root, resolve(positionals[0])).split('\\').join('/');
+    if (positionals[0]) file = repoPath(root, positionals[0]);
+    if (args.first) {
+      if (file) throw new Error('Pass a file or --first, not both.');
+      const oldest = firstFile(await listFiles(root));
+      if (!oldest) throw new Error('This repository has no commits yet.');
+      file = oldest.path;
+      // On stderr, so `--first --json` still prints clean JSON.
+      console.error(`\n  The very first file: ${file}, created ${oldest.born.slice(0, 10)}${oldest.deleted ? ' (deleted since)' : ''}`);
+    }
   }
   if (args.json) {
     if (!file) throw new Error('--json needs a file: rewind src/app.js --json');

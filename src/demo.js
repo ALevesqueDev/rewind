@@ -14,6 +14,7 @@ export const DEMO_FILE = 'src/cart.js';
 
 const ADA = 'Ada Lovelace';
 const GRACE = 'Grace Hopper';
+const RELEASE_AFTER = 4; // v1.0.0 is tagged on the fifth commit
 
 const STEPS = [
   [ADA, '2026-03-02T09:14:00Z', 'feat: cart with items and a total', `export function createCart() {
@@ -174,11 +175,14 @@ export async function createDemoRepo() {
   const git = (args, env = {}) => run('git', ['-C', dir, ...args], { env: { ...process.env, ...env }, windowsHide: true });
   await git(['init', '-q']);
   mkdirSync(join(dir, 'src'));
-  for (const [author, date, message, content] of STEPS) {
+  for (const [i, [author, date, message, content]] of STEPS.entries()) {
     writeFileSync(join(dir, DEMO_FILE), content);
     await git(['add', DEMO_FILE]);
-    const email = `${author.split(' ')[0].toLowerCase()}@example.com`;
-    await git(['-c', `user.name=${author}`, '-c', `user.email=${email}`, 'commit', '-q', '-m', message], { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date });
+    const who = ['-c', `user.name=${author}`, '-c', `user.email=${author.split(' ')[0].toLowerCase()}@example.com`];
+    const when = { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date };
+    await git([...who, 'commit', '-q', '-m', message], when);
+    // The first release, once the discount bug is fixed: a milestone on the timeline.
+    if (i === RELEASE_AFTER) await git([...who, 'tag', '-a', 'v1.0.0', '-m', 'First release'], when);
   }
   return dir;
 }

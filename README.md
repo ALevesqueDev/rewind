@@ -89,13 +89,16 @@ Every project starts with a first commit. `rewind --first` opens the file it cre
 
 In the file picker, **Oldest first** lists the files in the order they were created, with a `first commit` badge on the ones that started it all. Old projects rename and delete a lot: **Include deleted files** brings back the files that are gone, and their replay ends on the commit that deleted them.
 
+**Releases are milestones.** Each git tag (`v1.0.0`) shows as an amber badge on the version of the file that was current when it was tagged: in the commit list, in the caption, and as a mark on the progress bar. To make a GIF of "everything up to the first release", pick the commit marked `[v1.0.0]` as the last one in the export.
+
 ## How it works
 
 1. **History.** `git log --follow` lists the commits that changed the file, renames included. `git cat-file --batch` reads every version of the file through a single git process.
 2. **Changes.** Between two versions, rewind skips the lines they share at the top and bottom, then finds the *longest common subsequence* of the rest, the same idea as `git diff`. The result is a list of hunks: "at line 12, remove these 3 lines, type these 5".
 3. **Animation.** The replay is a pure function of time, like a video editor timeline: given *second 14.2*, rewind computes exactly what is on screen. That is why seeking is instant and the export is frame-perfect. Big commits type faster, so a 3,000-line first commit still lasts a few seconds.
-4. **Camera.** Like a game camera, it only moves when the cursor leaves the middle of the screen, and it cuts instead of sliding when the next change is far away.
-5. **GIF.** A small encoder written for rewind: a 255-color palette picked from the frames, only the pixels that changed are stored in each frame, and identical frames are merged.
+4. **Milestones.** `git for-each-ref` reads the tags (an annotated tag is "peeled" to its commit), then one walk over `git rev-list --topo-order` puts each tag on the file's latest commit at that point.
+5. **Camera.** Like a game camera, it only moves when the cursor leaves the middle of the screen, and it cuts instead of sliding when the next change is far away.
+6. **GIF.** A small encoder written for rewind: a 255-color palette picked from the frames, only the pixels that changed are stored in each frame, and identical frames are merged.
 
 ## Privacy and security
 
@@ -116,9 +119,9 @@ npm test
 Expected `npm test` output (end of the report):
 
 ```
-ℹ tests 19
+ℹ tests 20
 ℹ suites 0
-ℹ pass 19
+ℹ pass 20
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0

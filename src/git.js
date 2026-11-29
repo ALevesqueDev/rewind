@@ -69,6 +69,33 @@ export async function commitsOf(repo, path) {
 }
 
 /**
+ * Tags as milestones of one file. Each tag goes on the version of the file that was current when
+ * the tagged commit was made: walking the history oldest first, a tag lands on the last file commit seen.
+ * @param {string[]} hashes - the file's commits
+ * @returns {Promise<Map<string, string[]>>} file commit → tag names
+ */
+export async function tagsOf(repo, hashes) {
+  const marks = new Map();
+  // An annotated tag is an object pointing to a commit: %(*objectname) "peels" it to that commit.
+  const refs = (await git(repo, ['for-each-ref', 'refs/tags', '--format=%(refname:short)%1f%(objectname)%1f%(*objectname)'])).split('\n').filter(Boolean);
+  if (!refs.length) return marks;
+  const tagged = new Map(); // commit → tag names
+  for (const line of refs) {
+    const [name, id, peeled] = line.split('\x1f');
+    const commit = peeled || id;
+    tagged.set(commit, [...(tagged.get(commit) ?? []), name]);
+  }
+  const mine = new Set(hashes);
+  let latest = null;
+  // --topo-order: a commit always comes after its parents, even when branches cross.
+  for (const hash of (await git(repo, ['rev-list', '--topo-order', '--reverse', 'HEAD'])).split('\n')) {
+    if (mine.has(hash)) latest = hash;
+    if (latest && tagged.has(hash)) marks.set(latest, [...(marks.get(latest) ?? []), ...tagged.get(hash)]);
+  }
+  return marks;
+}
+
+/**
  * Read many blobs ("<commit>:<path>") with a single `git cat-file --batch` process.
  * @returns {Promise<(Buffer|null)[]>} null for a missing blob (the commit deleted the file)
  */
@@ -134,5 +161,9 @@ export async function fileHistory(repo, path) {
     const removed = hunks.reduce((sum, h) => sum + h.removed.length, 0);
     commits.push({ ...commit, hunks, added, removed });
   });
+  // Tags of the replayed versions. A file deleted in the end takes no tag on its deletion.
+  const marks = await tagsOf(repo, commits.map((c) => c.hash));
+  if (blobs.at(-1) === null) marks.delete(commits.at(-1)?.hash);
+  for (const commit of commits) commit.tags = marks.get(commit.hash) ?? [];
   return { repo: basename(repo), path, start, commits, truncated };
 }

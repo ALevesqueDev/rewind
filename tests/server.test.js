@@ -40,6 +40,8 @@ test('lists the files and replays the demo history', async () => {
   assert.deepEqual(files.files, [{ path: DEMO_FILE, commits: 7, first: true, deleted: false, born: '2026-03-02T09:14:00Z' }]);
   const history = JSON.parse((await call(`/api/history?path=${encodeURIComponent(DEMO_FILE)}`)).body);
   assert.equal(history.commits.length, 7);
+  assert.deepEqual(history.commits.map((c) => c.tags.length), [0, 0, 0, 0, 1, 0, 0]);
+  assert.deepEqual(history.commits[4].tags, ['v1.0.0']);
   assert.deepEqual(history.commits.map((c) => c.author), ['Ada Lovelace', 'Ada Lovelace', 'Grace Hopper', 'Grace Hopper', 'Ada Lovelace', 'Grace Hopper', 'Ada Lovelace']);
 });
 

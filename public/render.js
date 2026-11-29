@@ -12,6 +12,7 @@ export const THEME = {
   gutter: '#3a4458',
   accent: '#2dd4bf',
   cursor: '#fbbf24',
+  tag: '#fbbf24',
   remove: '244, 63, 94',
   token: { plain: '#d7deea', comment: '#5f6c86', string: '#a7e3a0', number: '#ffb46b', keyword: '#c4a6ff', function: '#7cc4ff', type: '#ffd37a' },
 };
@@ -205,10 +206,26 @@ function drawCaption(ctx, box, commit, timeline, t) {
     ctx.font = `600 ${font * 1.05}px ${SANS}`;
     ctx.fillStyle = THEME.text;
     ctx.fillText(fit(ctx, commit.subject, width - x - statsWidth - font * 2.5), x, cy - font * 0.6);
+    // A tagged version (a release) gets an amber badge at the end of the second line.
+    const tags = commit.tags ?? [];
+    const label = tags.slice(0, 2).join(' · ') + (tags.length > 2 ? ` +${tags.length - 2}` : '');
+    let badge = 0;
+    if (label) {
+      ctx.font = `700 ${font * 0.75}px ${SANS}`;
+      badge = ctx.measureText(label).width + font * 1.2;
+      const bx = width - font - badge;
+      const by = cy + font * 0.75;
+      ctx.strokeStyle = THEME.tag;
+      ctx.beginPath();
+      ctx.roundRect(bx, by - font * 0.62, badge, font * 1.24, font * 0.62);
+      ctx.stroke();
+      ctx.fillStyle = THEME.tag;
+      ctx.fillText(label, bx + font * 0.6, by + 1);
+    }
     ctx.font = `${font * 0.82}px ${SANS}`;
     ctx.fillStyle = THEME.muted;
     const date = new Date(commit.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-    ctx.fillText(fit(ctx, `${commit.author} · ${date} · ${commit.hash.slice(0, 7)}`, width - x - font), x, cy + font * 0.75);
+    ctx.fillText(fit(ctx, `${commit.author} · ${date} · ${commit.hash.slice(0, 7)}`, width - x - font * 2 - badge), x, cy + font * 0.75);
     ctx.textAlign = 'right';
     ctx.font = `600 ${font * 0.9}px ${MONO}`;
     ctx.fillStyle = THEME.accent;
@@ -227,6 +244,9 @@ function drawCaption(ctx, box, commit, timeline, t) {
       ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
       for (const c of timeline.commits) ctx.fillRect((width * c.time) / timeline.duration, barY - 2, 1, 5);
     }
+    // Tagged versions stand out on the bar: you can see where the milestones are before playing.
+    ctx.fillStyle = THEME.tag;
+    for (const c of timeline.commits) if (c.tags?.length) ctx.fillRect((width * c.time) / timeline.duration - 1, barY - 7, 3, 10);
   }
 }
 

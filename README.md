@@ -157,6 +157,19 @@ rewind/
 - Files over 1 MB and histories over 1,000 commits are shortened: older commits become the starting state.
 - Merge commits are followed the way `git log --follow` follows them.
 
+## More tools
+
+Free and open source, like this one.
+
+| Tool | What it does |
+| --- | --- |
+| [**codemetro**](https://github.com/ALevesqueDev/codemetro) | Your codebase as a metro map, interactive or as an SVG poster |
+| [**codegraveyard**](https://github.com/ALevesqueDev/codegraveyard) | Find the dead code in your JS/TS project and visit it in a graveyard |
+| [**Repopolis**](https://github.com/ALevesqueDev/repopolis) | Fly through any GitHub repository as a 3D city at night |
+| [**Unlocate**](https://github.com/ALevesqueDev/unlocate) | See what your photos reveal (GPS location, date, device), then remove it |
+
 ## License
 
 [MIT](LICENSE) © André Levesque
+
+If rewind brought one of your files to life, a ⭐ helps other people find it.

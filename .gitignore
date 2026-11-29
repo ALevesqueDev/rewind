@@ -1,0 +1,21 @@
+# Dependencies and OS files
+node_modules/
+.DS_Store
+Thumbs.db
+
+# Environment files
+.env
+.env.*
+
+# AI / personal files (never committed)
+.claude/
+CLAUDE.md
+docs/CLAUDE.md
+docs/recap*.md
+docs/session.recap.md
+docs/study/
+
+# Local secrets and state
+.env
+data/
+!.env.example

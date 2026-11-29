@@ -1,0 +1,17 @@
+{
+  "name": "rewind-git",
+  "version": "1.0.0",
+  "description": "Watch any file in your git history write itself, like a film. Export it as a GIF for your README.",
+  "type": "module",
+  "bin": { "rewind": "bin/rewind.js" },
+  "files": ["bin", "src", "public"],
+  "scripts": {
+    "start": "node bin/rewind.js",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=20.12" },
+  "repository": { "type": "git", "url": "https://github.com/ALevesqueDev/rewind.git" },
+  "keywords": ["git", "history", "replay", "gif", "animation", "readme", "developer-tools", "visualization"],
+  "author": "André Levesque",
+  "license": "MIT"
+}

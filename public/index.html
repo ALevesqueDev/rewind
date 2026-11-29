@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>rewind</title>
+  <meta name="description" content="Watch any file in your git history write itself.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230c0f16'/%3E%3Cpath d='M15 9v14L6 16zM26 9v14l-9-7z' fill='%232dd4bf'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M15 9v14L6 16zM26 9v14l-9-7z"/></svg><span>rewind</span></div>
+    <button id="pick" type="button" class="file"><span id="repo" class="muted"></span><span id="path">Choose a file</span><kbd>F</kbd></button>
+    <button id="export" type="button" class="primary" disabled>Export GIF</button>
+  </header>
+
+  <main>
+    <div class="stage"><canvas id="screen" aria-label="Replay of the file history"></canvas><p id="message" class="message" hidden></p></div>
+
+    <div class="controls">
+      <button id="restart" type="button" title="Back to the first commit (Home)" aria-label="Restart">⏮</button>
+      <button id="prev" type="button" title="Previous commit (←)" aria-label="Previous commit">◀</button>
+      <button id="play" type="button" class="play" title="Play or pause (Space)" aria-label="Play">▶</button>
+      <button id="next" type="button" title="Next commit (→)" aria-label="Next commit">▶▶</button>
+      <input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Position in the history">
+      <span id="clock" class="clock">0:00 / 0:00</span>
+      <div class="speeds" role="group" aria-label="Speed">
+        <button type="button" data-speed="0.5">½×</button>
+        <button type="button" data-speed="1" aria-pressed="true">1×</button>
+        <button type="button" data-speed="2">2×</button>
+        <button type="button" data-speed="4">4×</button>
+      </div>
+    </div>
+
+    <section class="commits" aria-labelledby="commitsTitle">
+      <h2 id="commitsTitle">Commits <span id="commitCount" class="muted"></span></h2>
+      <ol id="commitList"></ol>
+    </section>
+  </main>
+
+  <dialog id="picker" class="picker" aria-labelledby="pickerTitle">
+    <header><h2 id="pickerTitle">Pick a file to rewind</h2><button type="button" class="close" data-close aria-label="Close">×</button></header>
+    <input id="filter" type="search" placeholder="Filter files…" autocomplete="off" spellcheck="false">
+    <p class="muted small">Most rewritten files first: the more commits, the better the film.</p>
+    <ol id="files" class="files"></ol>
+  </dialog>
+
+  <dialog id="exporter" class="exporter" aria-labelledby="exportTitle">
+    <header><h2 id="exportTitle">Export a GIF</h2><button type="button" class="close" data-close aria-label="Close">×</button></header>
+    <div class="fields">
+      <label>From <select id="from"></select></label>
+      <label>To <select id="to"></select></label>
+      <label>Speed <select id="exportSpeed"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option><option value="8">8×</option></select></label>
+      <label>Size <select id="exportSize"><option value="800">800 × 450</option><option value="1200">1200 × 675</option></select></label>
+    </div>
+    <p id="estimate" class="muted small"></p>
+    <progress id="progress" max="1" value="0" hidden></progress>
+    <div id="result" class="result" hidden><img id="preview" alt="Preview of the exported GIF"><p id="resultInfo" class="muted small"></p></div>
+    <div class="actions">
+      <button id="start" type="button" class="primary">Create the GIF</button>
+      <a id="download" class="button primary" download="rewind.gif" hidden>Download</a>
+    </div>
+  </dialog>
+
+  <footer class="foot">Everything runs on your computer. Your code is never uploaded.</footer>
+</body>
+</html>

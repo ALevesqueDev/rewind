@@ -7,11 +7,19 @@ import { spawn } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { fileHistory, firstFile, isShallow, listFiles, repoRoot } from '../src/git.js';
+import { fileHistory, firstReplayable, isShallow, listFiles, repoRoot } from '../src/git.js';
 import { createApp } from '../src/server.js';
 import { createDemoRepo, DEMO_FILE } from '../src/demo.js';
 
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+
+// A clear message instead of a cryptic error on an old Node.js.
+const [major, minor] = process.versions.node.split('.').map(Number);
+if (major < 20 || (major === 20 && minor < 12)) {
+  console.error(`\n  rewind needs Node.js 20.12 or newer (you have ${process.version}). Get it at https://nodejs.org\n`);
+  process.exit(1);
+}
+
 const { values: args, positionals } = parseArgs({
   allowPositionals: true,
   options: {
@@ -84,8 +92,8 @@ try {
     if (positionals[0]) file = repoPath(root, positionals[0]);
     if (args.first) {
       if (file) throw new Error('Pass a file or --first, not both.');
-      const oldest = firstFile(await listFiles(root));
-      if (!oldest) throw new Error('This repository has no commits yet.');
+      const oldest = await firstReplayable(root, await listFiles(root));
+      if (!oldest) throw new Error('No file of this repository can be replayed yet: commit a text file first.');
       file = oldest.path;
       // On stderr, so `--first --json` still prints clean JSON.
       if (await isShallow(root)) {

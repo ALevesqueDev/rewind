@@ -119,9 +119,9 @@ npm test
 Expected `npm test` output (end of the report):
 
 ```
-ℹ tests 23
+ℹ tests 24
 ℹ suites 0
-ℹ pass 23
+ℹ pass 24
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0

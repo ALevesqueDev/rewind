@@ -26,6 +26,26 @@ export async function repoRoot(dir) {
   }
 }
 
+/** True for a clone made with --depth: its older history is not on this machine. */
+export async function isShallow(repo) {
+  return (await git(repo, ['rev-parse', '--is-shallow-repository'])).trim() === 'true';
+}
+
+// Files that tell no story when replayed: lock files, minified code, binaries and media.
+const NOISE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb|composer\.lock|Gemfile\.lock|Cargo\.lock|poetry\.lock|Pipfile\.lock|go\.sum)$|\.min\.\w+$|\.(png|jpe?g|gif|webp|ico|svg|pdf|zip|gz|jar|exe|dll|so|woff2?|ttf|mp[34]|mov)$/i;
+const CODE = /\.(js|mjs|cjs|jsx|ts|tsx|vue|svelte|py|rb|go|rs|java|kt|cs|php|c|h|cc|cpp|hpp|swift|scala|ex|exs|sh|ps1|sql|html|css|scss)$/i;
+
+/**
+ * The file to start the story with: the oldest one, code first (then text like a README), never a
+ * lock file or a binary. Among files born together, the one with the longest history plays.
+ */
+export function firstFile(files) {
+  const score = (f) => (CODE.test(f.path) ? 2 : /(^|\/)\.|(^|\/)(LICENSE|COPYING)/i.test(f.path) ? 0 : 1);
+  const candidates = files.filter((f) => f.born && !NOISE.test(f.path));
+  const pool = candidates.some((f) => score(f) > 0) ? candidates.filter((f) => score(f) > 0) : candidates;
+  return pool.toSorted((a, b) => Date.parse(a.born) - Date.parse(b.born) || score(b) - score(a) || b.commits - a.commits)[0];
+}
+
 /**
  * Every file git has known, the most rewritten first: the tracked files and, marked `deleted`,
  * the ones that are gone. `born` is the date of the commit that created the file (renames
@@ -33,6 +53,8 @@ export async function repoRoot(dir) {
  * @returns {Promise<{ path: string, commits: number, born?: string, first: boolean, deleted: boolean, died?: string }[]>}
  */
 export async function listFiles(repo) {
+  // In a shallow clone the oldest commit present looks like the first one, but it is not.
+  const shallow = await isShallow(repo);
   const tracked = (await git(repo, ['ls-files', '-z'])).split('\0').filter(Boolean);
   const files = new Map(tracked.map((path) => [path, { path, commits: 0, first: false, deleted: false }]));
   const alias = new Map(); // an old name → the name the file has today
@@ -52,7 +74,7 @@ export async function listFiles(repo) {
       const file = files.get(path) ?? files.set(path, { path, commits: 0, first: false, deleted: true, died: date }).get(path);
       file.commits++;
       file.born = date;
-      file.first = !parents;
+      file.first = !parents && !shallow;
     }
   }
   return [...files.values()].sort((a, b) => b.commits - a.commits || a.path.localeCompare(b.path));
@@ -141,14 +163,19 @@ export function toLines(blob) {
 
 /**
  * The full replay data for one file: its starting lines and, per commit, the hunks to apply.
- * @returns {Promise<{ repo: string, path: string, start: string[], commits: object[], truncated: number }>}
+ * @param {{ fromStart?: boolean }} [options] - on a very long history, keep the first commits instead of the last
+ * @returns {Promise<{ repo: string, path: string, start: string[], commits: object[], truncated: number, later: number }>}
  */
-export async function fileHistory(repo, path) {
+export async function fileHistory(repo, path, { fromStart = false } = {}) {
   const all = await commitsOf(repo, path);
   if (!all.length) throw new Error(`${path} has no history in this repository.`);
-  const truncated = Math.max(0, all.length - MAX_COMMITS);
-  const blobs = await readBlobs(repo, all.slice(Math.max(0, truncated - 1)).map((c) => `${c.hash}:${c.path}`));
-  const kept = all.slice(truncated);
+  // Too many commits to replay them all: keep the latest ones (the oldest fold into the starting
+  // state) or, to relive the origins (`fromStart`), the first ones (the film stops early instead).
+  const extra = Math.max(0, all.length - MAX_COMMITS);
+  const truncated = fromStart ? 0 : extra; // older commits folded into `start`
+  const later = fromStart ? extra : 0; // newer commits left out
+  const blobs = await readBlobs(repo, all.slice(Math.max(0, truncated - 1), all.length - later).map((c) => `${c.hash}:${c.path}`));
+  const kept = all.slice(truncated, all.length - later);
   let previous = truncated ? toLines(blobs.shift()) : [];
   const start = previous;
   const commits = [];
@@ -165,5 +192,5 @@ export async function fileHistory(repo, path) {
   const marks = await tagsOf(repo, commits.map((c) => c.hash));
   if (blobs.at(-1) === null) marks.delete(commits.at(-1)?.hash);
   for (const commit of commits) commit.tags = marks.get(commit.hash) ?? [];
-  return { repo: basename(repo), path, start, commits, truncated };
+  return { repo: basename(repo), path, start, commits, truncated, later };
 }

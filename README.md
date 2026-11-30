@@ -45,7 +45,7 @@ npx github:ALevesqueDev/rewind --first      # or on the very first file of the p
 Expected output:
 
 ```
-  rewind 1.1.1
+  rewind 1.1.2
   Replaying /home/you/my-project
   Open http://localhost:4747  (Ctrl+C to stop)
 ```
@@ -119,9 +119,9 @@ npm test
 Expected `npm test` output (end of the report):
 
 ```
-ℹ tests 23
+ℹ tests 24
 ℹ suites 0
-ℹ pass 23
+ℹ pass 24
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0

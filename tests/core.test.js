@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { diffHunks } from '../src/diff.js';
-import { fileHistory, firstFile, isShallow, listFiles, toLines, repoRoot } from '../src/git.js';
+import { fileHistory, firstFile, firstReplayable, isShallow, listFiles, toLines, repoRoot } from '../src/git.js';
 import { buildTimeline, frameAt, applyAll } from '../public/timeline.js';
 
 /** Small deterministic random generator, so a failing case can be reproduced. */
@@ -189,6 +189,26 @@ test('--first picks a file worth watching: code first, never a lock file', () =>
   // A first commit with only a .gitignore: the story starts with the next real file.
   assert.equal(firstFile([file('.gitignore', day1), file('main.go', '2024-01-02T00:00:00Z')]).path, 'main.go');
   assert.equal(firstFile([file('logo.png', day1), file('yarn.lock', day1)]), undefined);
+});
+
+test('--first never ends on an error: a file that cannot be replayed is skipped', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rewind-stuck-'));
+  const sh = (...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=Ada', '-c', 'user.email=ada@example.com', ...args], { stdio: 'pipe' });
+  try {
+    sh('init', '-q');
+    // The best candidate on paper (code, longest history) is a 1.2 MB SQL dump: it cannot be replayed.
+    writeFileSync(join(dir, 'dump.sql'), 'insert into t values (1);\n'.repeat(50000));
+    writeFileSync(join(dir, 'app.js'), 'let a = 1;\n');
+    sh('add', '.');
+    sh('commit', '-qm', 'first');
+    writeFileSync(join(dir, 'dump.sql'), 'insert into t values (2);\n'.repeat(50000));
+    sh('commit', '-qam', 'new dump');
+    const files = await listFiles(dir);
+    assert.equal(firstFile(files).path, 'dump.sql');
+    assert.equal((await firstReplayable(dir, files)).path, 'app.js');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('a shallow clone never claims its oldest commit is the first one', async () => {

@@ -45,7 +45,7 @@ npx github:ALevesqueDev/rewind --first      # or on the very first file of the p
 Expected output:
 
 ```
-  rewind 1.1.0
+  rewind 1.1.1
   Replaying /home/you/my-project
   Open http://localhost:4747  (Ctrl+C to stop)
 ```

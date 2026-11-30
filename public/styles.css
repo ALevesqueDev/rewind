@@ -78,6 +78,7 @@ dialog h2 { margin: 0; font-size: 17px; }
 .badge { font: 600 10px Inter, system-ui, sans-serif; letter-spacing: 0.04em; text-transform: uppercase; border: 1px solid currentColor; border-radius: 999px; padding: 0 6px; margin: 0 8px; color: var(--amber); vertical-align: 1px; }
 .badge.gone { color: var(--rose); }
 #commitList .badge { margin: 0 6px 0 0; }
+.note { color: var(--amber); }
 .badge.tag { text-transform: none; letter-spacing: 0; } /* a tag name keeps its exact spelling */
 
 .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

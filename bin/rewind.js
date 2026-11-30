@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { fileHistory, listFiles, repoRoot } from '../src/git.js';
+import { fileHistory, firstFile, isShallow, listFiles, repoRoot } from '../src/git.js';
 import { createApp } from '../src/server.js';
 import { createDemoRepo, DEMO_FILE } from '../src/demo.js';
 
@@ -60,11 +60,6 @@ function repoPath(root, given) {
   return path.split('\\').join('/');
 }
 
-/** The file created first; among files born in the same commit, the one with the longest history. */
-function firstFile(files) {
-  return files.filter((f) => f.born).sort((a, b) => Date.parse(a.born) - Date.parse(b.born) || b.commits - a.commits)[0];
-}
-
 function openBrowser(url) {
   const [command, params] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '""', url]] : [process.platform === 'darwin' ? 'open' : 'xdg-open', [url]];
   spawn(command, params, { detached: true, stdio: 'ignore' }).on('error', () => console.log(`  Open ${url} in your browser.`)).unref();
@@ -93,15 +88,23 @@ try {
       if (!oldest) throw new Error('This repository has no commits yet.');
       file = oldest.path;
       // On stderr, so `--first --json` still prints clean JSON.
-      console.error(`\n  The very first file: ${file}, created ${oldest.born.slice(0, 10)}${oldest.deleted ? ' (deleted since)' : ''}`);
+      if (await isShallow(root)) {
+        console.error('\n  This is a shallow clone: its oldest commits are not on this machine.');
+        console.error('  Run `git fetch --unshallow` to rewind to where the project really began.');
+        console.error(`  For now, the oldest file here: ${file}, ${oldest.born.slice(0, 10)}`);
+      } else {
+        console.error(`\n  The very first file: ${file}, created ${oldest.born.slice(0, 10)}${oldest.deleted ? ' (deleted since)' : ''}`);
+      }
     }
   }
+  // --first is about the origins: on a very long history, keep its beginning rather than its end.
+  const fromStart = args.first;
   if (args.json) {
     if (!file) throw new Error('--json needs a file: rewind src/app.js --json');
-    console.log(JSON.stringify(await fileHistory(root, file), null, 2));
+    console.log(JSON.stringify(await fileHistory(root, file, { fromStart }), null, 2));
   } else {
     console.log(`\n  rewind ${version}`);
-    const { listen } = createApp(root, { initial: file, name: args.demo ? 'demo-shop' : undefined });
+    const { listen } = createApp(root, { initial: file, fromStart, name: args.demo ? 'demo-shop' : undefined });
     const port = await listen(Number(args.port) || 4747);
     const url = `http://localhost:${port}`;
     console.log(args.demo ? '  Replaying a made-up repository (demo-shop)' : `  Replaying ${root}`);

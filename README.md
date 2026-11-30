@@ -45,7 +45,7 @@ npx github:ALevesqueDev/rewind --first      # or on the very first file of the p
 Expected output:
 
 ```
-  rewind 1.1.0
+  rewind 1.1.1
   Replaying /home/you/my-project
   Open http://localhost:4747  (Ctrl+C to stop)
 ```
@@ -70,7 +70,7 @@ Speeds: ½×, 1×, 2× and 4×. Click any commit in the list to jump to it.
 
 ### Export a GIF
 
-Click **Export GIF**, choose the first and last commit, the speed and the size (800 × 450 or 1200 × 675), then **Create the GIF**. It is encoded in your browser in a few seconds and is usually 1 to 3 MB.
+Click **Export GIF**, choose the first and last commit, the speed and the size (800 × 450 or 1200 × 675), then **Create the GIF**. It is encoded in your browser in a few seconds and is usually 1 to 8 MB. On a long history, the range starts at about a minute (up to the first release when there is one), so the first GIF stays light: pick any other range you like.
 
 ### Options
 
@@ -79,13 +79,13 @@ Click **Export GIF**, choose the first and last commit, the speed and the size (
 | `--repo <folder>` | Replay another repository (default: the current folder). Run from elsewhere, give the file from that repository's root: `rewind src/app.js --repo ../shop` |
 | `--port <n>` | Player port (default 4747; the next free one is used if busy) |
 | `--no-open` | Don't open the browser |
-| `--first` | Start on the very first file of the repository, even if it was deleted since |
+| `--first` | Start on the very first file of the repository, even if it was deleted since (code first, never a lock file) |
 | `--json` | Print the file's replay data (commits and changes) as JSON |
 | `--demo` | Replay a made-up repository |
 
 ### Rewind to where it all began
 
-Every project starts with a first commit. `rewind --first` opens the file it created, and lets you watch the project grow from its very first line. When several files were born together, the one with the longest history plays.
+Every project starts with a first commit. `rewind --first` opens the file it created, and lets you watch the project grow from its very first line. Among the files born first, code comes before text (a README) and lock files, minified files and images are skipped; then the one with the longest history plays. On a file with more than 1,000 commits, `--first` keeps the *first* 1,000: the film starts on day one.
 
 In the file picker, **Oldest first** lists the files in the order they were created, with a `first commit` badge on the ones that started it all. Old projects rename and delete a lot: **Include deleted files** brings back the files that are gone, and their replay ends on the commit that deleted them.
 
@@ -119,9 +119,9 @@ npm test
 Expected `npm test` output (end of the report):
 
 ```
-ℹ tests 20
+ℹ tests 23
 ℹ suites 0
-ℹ pass 20
+ℹ pass 23
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
@@ -165,7 +165,10 @@ rewind/
 ## Limits
 
 - Syntax highlighting is approximate and works line by line (a multi-line string may be colored as code).
-- Files over 1 MB and histories over 1,000 commits are shortened: older commits become the starting state.
+- Files over 1 MB are skipped. Histories over 1,000 commits are shortened: older commits become the starting state (with `--first`, the later commits are left out instead). The commit list says which part is shown.
+- rewind reads the current branch (`HEAD`). Repositories with several first commits (merged histories) are supported: `--first` picks the oldest.
+- In a **shallow clone** (`git clone --depth`, the default in most CI) the oldest commits are not on your machine: rewind says so, and `git fetch --unshallow` brings them back.
+- In a **partial clone** (`--filter=blob:none`), git downloads the old versions of a file from *your own* git server the first time you replay it, so the first replay can take a few seconds.
 - Merge commits are followed the way `git log --follow` follows them.
 - git recognises a rename only when the moved file is at least 50% the same. A file moved *and* rewritten in one commit starts a new history (tip: move in one commit, change in the next).
 

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { diffHunks } from '../src/diff.js';
-import { fileHistory, listFiles, toLines, repoRoot } from '../src/git.js';
+import { fileHistory, firstFile, isShallow, listFiles, toLines, repoRoot } from '../src/git.js';
 import { buildTimeline, frameAt, applyAll } from '../public/timeline.js';
 
 /** Small deterministic random generator, so a failing case can be reproduced. */
@@ -174,6 +174,64 @@ test('milestones: each tag lands on the version of the file that was current whe
     sh('commit', '-qam', 'after');
     const history = await fileHistory(dir, 'app.js');
     assert.deepEqual(history.commits.map((c) => [c.subject, c.tags]), [['create', []], ['change', ['v0.1.0', 'v1.0.0']], ['after', []]]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--first picks a file worth watching: code first, never a lock file', () => {
+  const file = (path, born, commits = 1) => ({ path, born, commits });
+  const day1 = '2024-01-01T00:00:00Z';
+  // A typical first commit: the lock file changes most, but the code is the story.
+  assert.equal(firstFile([file('package-lock.json', day1, 40), file('README.md', day1, 3), file('index.js', day1, 2), file('.gitignore', day1, 5)]).path, 'index.js');
+  // Born first wins over the kind of file; README beats a LICENSE created the same day.
+  assert.equal(firstFile([file('README.md', day1), file('LICENSE', day1, 9), file('src/app.ts', '2024-02-01T00:00:00Z')]).path, 'README.md');
+  // A first commit with only a .gitignore: the story starts with the next real file.
+  assert.equal(firstFile([file('.gitignore', day1), file('main.go', '2024-01-02T00:00:00Z')]).path, 'main.go');
+  assert.equal(firstFile([file('logo.png', day1), file('yarn.lock', day1)]), undefined);
+});
+
+test('a shallow clone never claims its oldest commit is the first one', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rewind-shallow-'));
+  const sh = (cwd, ...args) => execFileSync('git', ['-C', cwd, '-c', 'user.name=Ada', '-c', 'user.email=ada@example.com', ...args], { stdio: 'pipe' });
+  const origin = join(dir, 'origin');
+  try {
+    mkdirSync(origin);
+    sh(origin, 'init', '-q');
+    for (let i = 1; i <= 3; i++) {
+      writeFileSync(join(origin, 'app.js'), `let v = ${i};\n`);
+      sh(origin, 'add', '.');
+      sh(origin, 'commit', '-qm', `v${i}`);
+    }
+    assert.equal(await isShallow(origin), false);
+    assert.equal((await listFiles(origin))[0].first, true);
+    sh(dir, 'clone', '-q', '--depth', '1', `file://${origin.split('\\').join('/')}`, 'copy');
+    const copy = join(dir, 'copy');
+    assert.equal(await isShallow(copy), true);
+    assert.equal((await listFiles(copy))[0].first, false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a very long history keeps its end, or its beginning when reliving the origins', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rewind-long-'));
+  try {
+    execFileSync('git', ['-C', dir, 'init', '-q', '-b', 'main'], { stdio: 'pipe' });
+    // 1,005 commits in one go with git fast-import, each one adding a line.
+    let stream = '';
+    let body = '';
+    for (let i = 1; i <= 1005; i++) {
+      body += `line ${i}\n`;
+      const message = i === 1 ? 'the very first version' : `step ${i}`;
+      stream += `commit refs/heads/main\ncommitter Ada <ada@example.com> ${1700000000 + i * 60} +0000\ndata ${message.length}\n${message}\nM 644 inline app.js\ndata ${body.length}\n${body}\n`;
+    }
+    execFileSync('git', ['-C', dir, 'fast-import', '--quiet'], { input: stream, stdio: ['pipe', 'pipe', 'pipe'] });
+    const latest = await fileHistory(dir, 'app.js');
+    assert.deepEqual([latest.truncated, latest.later, latest.start.length, latest.commits[0].subject], [5, 0, 5, 'step 6']);
+    const origins = await fileHistory(dir, 'app.js', { fromStart: true });
+    assert.deepEqual([origins.truncated, origins.later, origins.start.length, origins.commits[0].subject], [0, 5, 0, 'the very first version']);
+    assert.equal(origins.commits.length, 1000);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

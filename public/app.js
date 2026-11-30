@@ -10,12 +10,14 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('screen');
 const ctx = canvas.getContext('2d');
 const EXPORT_FPS = 12;
+const MAX_GIF_SECONDS = 60; // the default export range stays under this, so the first GIF is light
 
 const state = {
   repo: '',
   files: [],
   sort: 'commits', // or 'oldest'
   showDeleted: false,
+  cut: { truncated: 0, later: 0 }, // commits left out of a very long history
   path: null,
   timeline: null,
   tokenize: null,
@@ -116,7 +118,7 @@ async function openFile(path) {
     state.shown = -1;
     $('path').textContent = path;
     $('export').disabled = !state.timeline.commits.length;
-    history.truncated && console.info(`${history.truncated} older commits are folded into the starting state.`);
+    state.cut = { truncated: history.truncated, later: history.later ?? 0 };
     renderCommits();
     seek(0);
     showMessage(state.timeline.commits.length ? '' : 'This file has no changes to replay.');
@@ -132,7 +134,9 @@ async function openFile(path) {
 function renderCommits() {
   const { commits } = state.timeline;
   const deleted = state.files.find((f) => f.path === state.path)?.deleted;
-  $('commitCount').textContent = `· ${commits.length}`;
+  // A very long history is shortened: say which part is shown, so nothing looks missing.
+  const { truncated, later } = state.cut;
+  $('commitCount').textContent = `· ${commits.length}${later ? `, from the very first (${later} later ones not shown)` : truncated ? ` (${truncated} older ones folded into the start)` : ''}`;
   $('commitList').replaceChildren(...commits.map((commit, i) => {
     const button = el('button');
     button.type = 'button';
@@ -247,12 +251,25 @@ function updateEstimate() {
   $('estimate').textContent = `≈ ${clock(seconds)} of animation, ${frames} frames.${seconds > 90 ? ' Long GIFs get heavy: try a faster speed or fewer commits.' : ''}`;
 }
 
+/**
+ * Where the first GIF should end, so it stays light: the whole story if it fits in about a minute,
+ * else the first release (tag) if that fits, else the last commit that fits. Any range can still be picked.
+ */
+function defaultEnd(commits, speed) {
+  const fits = (c) => (c.time + c.duration - commits[0].time) / speed <= MAX_GIF_SECONDS;
+  if (fits(commits.at(-1))) return commits.length - 1;
+  const release = commits.findIndex((c) => c.tags.length);
+  if (release >= 0 && fits(commits[release])) return release;
+  return Math.max(0, commits.findLastIndex(fits));
+}
+
 function openExporter() {
   const { commits } = state.timeline;
   const options = () => commits.map((c, i) => new Option(`#${i + 1} · ${c.subject.slice(0, 50)}${c.tags.length ? ` [${c.tags.at(-1)}]` : ''}`, i));
   $('from').replaceChildren(...options());
   $('to').replaceChildren(...options());
-  $('to').value = commits.length - 1;
+  $('from').value = 0;
+  $('to').value = defaultEnd(commits, Number($('exportSpeed').value));
   $('result').hidden = true;
   $('download').hidden = true;
   $('progress').hidden = true;
@@ -387,6 +404,7 @@ try {
   state.repo = data.repo;
   state.files = data.files;
   $('deletedToggle').hidden = !data.files.some((f) => f.deleted);
+  $('shallowNote').hidden = !data.shallow;
   $('repo').textContent = `${data.repo} /`;
   const fromHash = decodeURIComponent(location.hash.slice(1));
   const initial = [fromHash, data.initial].find((path) => path && data.files.some((f) => f.path === path));

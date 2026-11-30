@@ -40,10 +40,30 @@ const CODE = /\.(js|mjs|cjs|jsx|ts|tsx|vue|svelte|py|rb|go|rs|java|kt|cs|php|c|h
  * lock file or a binary. Among files born together, the one with the longest history plays.
  */
 export function firstFile(files) {
+  return firstFiles(files)[0];
+}
+
+/** Every candidate for `firstFile`, best first: the next one is the fallback when a file cannot be replayed. */
+export function firstFiles(files) {
   const score = (f) => (CODE.test(f.path) ? 2 : /(^|\/)\.|(^|\/)(LICENSE|COPYING)/i.test(f.path) ? 0 : 1);
   const candidates = files.filter((f) => f.born && !NOISE.test(f.path));
   const pool = candidates.some((f) => score(f) > 0) ? candidates.filter((f) => score(f) > 0) : candidates;
-  return pool.toSorted((a, b) => Date.parse(a.born) - Date.parse(b.born) || score(b) - score(a) || b.commits - a.commits)[0];
+  return pool.toSorted((a, b) => Date.parse(a.born) - Date.parse(b.born) || score(b) - score(a) || b.commits - a.commits);
+}
+
+/**
+ * The first file that can really be replayed (not binary, not over 1 MB, with changes to show),
+ * trying the candidates in order, so `--first` never ends on an error.
+ */
+export async function firstReplayable(repo, files, tries = 20) {
+  for (const file of firstFiles(files).slice(0, tries)) {
+    try {
+      if ((await fileHistory(repo, file.path, { fromStart: true })).commits.length) return file;
+    } catch {
+      // A binary or very large file: try the next one.
+    }
+  }
+  return undefined;
 }
 
 /**

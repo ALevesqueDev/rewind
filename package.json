@@ -1,6 +1,6 @@
 {
   "name": "rewind-git",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Watch any file in your git history write itself, like a film. Export it as a GIF for your README.",
   "type": "module",
   "bin": { "rewind": "bin/rewind.js" },
